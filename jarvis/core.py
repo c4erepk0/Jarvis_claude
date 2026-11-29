@@ -19,9 +19,11 @@ from typing import Any, Awaitable, Callable
 
 from . import diagnostics, intents, ru
 from .briefing import Briefing
+from .calendar import Calendar, next_event
 from .config import Config
 from .apps import catalog, set_in_catalog
 from .appdata import AppData
+from .audit import ActionLog, entries as audit_entries
 from .meetings import OP_TAG, for_operator, meeting_text, meetings
 from .operators import BUILTIN_APPS, BUILTIN_INFO, TEAM_DIR, Operators
 from .tasks import TaskBook as _TaskBook
@@ -113,6 +115,7 @@ class Jarvis:
         self.focus_until: float | None = None
         self.git = None                 # GitSync, если хранилище живёт в GitHub-репозитории
         self.settings = Settings(cfg.data_dir)
+        self.audit = ActionLog(cfg.data_dir / "audit")
         self.updater = Updater(token=cfg.github_token, branch=self.settings.data["update"].get("branch", ""))
         self.restart_hook: Callable[[], None] | None = None   # ставит __main__: остановиться и запуститься заново
         self.safe_mode = ""   # запуск без настроек из интерфейса — они не подошли (текст ошибки)
@@ -120,6 +123,7 @@ class Jarvis:
         self.started = time.time()
         feeds = [u.strip() for u in cfg.news_feeds.split(",") if u.strip().startswith(("https://", "http://"))]
         self.news = NewsDesk(cfg.data_dir, feeds or list(DEFAULT_FEEDS))
+        self.calendar = Calendar(cfg.data_dir, cfg.calendar_ics, ru.now(cfg.timezone).tzinfo)
         self.news_alerted: set[str] = set()
         self.appdata = AppData(cfg.data_dir)
         from .brain import Brain
@@ -178,6 +182,31 @@ class Jarvis:
         """Сообщает дашбордам, какие данные обновить."""
         await self.hub.emit("refresh", {"what": what}, log_it=False)
 
+    # ---------- журнал действий ----------
+    def audit_view(self, limit: int = 50, kind: str = "") -> list[dict]:
+        return audit_entries(self.audit, limit, kind)
+
+    async def undo_action(self, entry_id: str) -> dict:
+        """Откатить правку заметки из журнала: вернуть текст «до» (проверка версии — как при обычной правке)."""
+        entry = self.audit.get(entry_id)
+        if not entry:
+            raise ValueError("такого действия в журнале нет")
+        if not self.audit.can_undo(entry):
+            raise ValueError("это действие нельзя отменить: снимка «до» нет")
+        undo = entry.get("undo") or {}
+        text = self.audit.snapshot_text(undo)
+        if text is None:
+            raise ValueError("снимок «до» не найден — возможно, он уже удалён")
+        path = str(undo.get("path") or "")
+        current = self.vault.read(path) if path and self.vault.exists(path) else None
+        base = content_version(current) if current is not None else None
+        rel = self.vault.save(path, text, base)
+        self.audit.record(action="note.undo", target=rel, risk=1, before=current, after=text,
+                          summary=f"Отменено: {entry.get('summary') or entry.get('action')}",
+                          meta={"undo_of": entry_id})
+        await self.changed("notes")
+        return {"path": rel, "undone": entry_id}
+
     # ---------- подтверждения ----------
     def ask_confirm(self, kind: str, title: str, params: dict) -> PendingAction:
         item = PendingAction(uuid.uuid4().hex[:8], kind, title, params)
@@ -199,6 +228,8 @@ class Jarvis:
             await self.log(f"Не удалось выполнить «{item.title}»: {e}")
             self.brain.note(f"Действие «{item.title}» подтверждено, но не выполнено: {e}.")
             return Reply(f"Не получилось, {self.title}: {e}", kind="error")
+        self.audit.record(action=f"confirm.{item.kind}", target=item.title, risk=3,
+                          summary=f"Подтверждено: {item.title}", meta={"result": reply.text, "params": item.params})
         self.brain.note(f"Владелец подтвердил действие «{item.title}», результат: {reply.text}")
         return reply
 
@@ -299,6 +330,8 @@ class Jarvis:
                 tags = [project.lower()]
         due_d = date.fromisoformat(due) if due else None
         task = self.tasks.add(text, self.today(), due=due_d, priority=priority, tags=tags, note=note)
+        self.audit.record(action="task.add", target=task.id, risk=1, summary=f"Задача: {task.text}",
+                          meta={"due": task.due or "", "priority": priority or "", "project": project or ""})
         await self.log(f"Новая задача: {task.text}")
         await self.changed("tasks")
         return task.as_dict()
@@ -317,6 +350,7 @@ class Jarvis:
             task = self.tasks.complete(task_id, self.today())
         except KeyError as e:
             raise ValueError(str(e)) from e
+        self.audit.record(action="task.done", target=task.id, risk=1, summary=f"Выполнено: {task.text}")
         await self.log(f"Выполнено: {task.text}")
         await self.changed("tasks")
         return task.as_dict()
@@ -340,6 +374,10 @@ class Jarvis:
         d = date.fromisoformat(day) if day else self.today()
         entry = self.ledger.add(int(amount), category or "Прочее", note, d, account)
         word = "Доход" if amount > 0 else "Расход"
+        amount_text = ru.money(entry.amount, self.cfg.currency, signed=True)
+        self.audit.record(action="money.add", target=entry.category, risk=1,
+                          summary=f"{word}: {amount_text} · {entry.category}",
+                          meta={"amount": entry.amount, "day": d.isoformat(), "note": note})
         await self.log(f"{word}: {ru.money(entry.amount, self.cfg.currency, signed=True)} · {entry.category} · {note}")
         await self.changed("finance")
         result = entry.as_dict()
@@ -393,6 +431,26 @@ class Jarvis:
     # ---------- операторы, поручения, встречи ----------
     def act_meetings(self, op_slug: str | None = None) -> dict:
         return meetings(self.tasks.all(), self.today().isoformat(), op_slug=op_slug)
+
+    # ---------- календарь по подписке (.ics) ----------
+    def act_calendar(self, days: int = 14) -> dict:
+        data = self.calendar.load()
+        now = self.now()
+        return {"events": self.calendar.upcoming(now, days), "next": next_event(self.calendar.upcoming(now, days), now),
+                "updated": data.get("updated", ""), "errors": data.get("errors", []),
+                "configured": self.calendar.configured, "sources": len(self.calendar.urls)}
+
+    async def act_calendar_refresh(self) -> dict:
+        """Обновить подписки .ics (по кнопке или при старте, если настроено)."""
+        if not self.calendar.configured:
+            raise ValueError("календарь не настроен: добавьте CALENDAR_ICS в .env (ссылка на .ics)")
+        data = await self.calendar.refresh(self.now())
+        await self.changed("calendar")
+        if data.get("errors"):
+            await self.log(f"Календарь: не удалось обновить {len(data['errors'])} подписок", journal=False)
+        else:
+            await self.log(f"Календарь: событий — {len(data.get('events', []))}", journal=False)
+        return {**self.act_calendar(14), "updated": data.get("updated", ""), "errors": data.get("errors", [])}
 
     def operator_tag(self, op_id: str | None) -> str | None:
         if not op_id:
@@ -793,16 +851,22 @@ class Jarvis:
         await self.hub.emit("open_note", {"path": path}, log_it=False)
         return {"path": path, "title": self.vault.title_of(path)}
 
-    async def act_save_note(self, path: str, text: str, base: str | None) -> dict:
+    async def act_save_note(self, path: str, text: str, base: str | None, *, actor: str = "владелец") -> dict:
         """Правка из голограммы: base — версия, с которой начали править (None — новая заметка)."""
         path = (path or "").strip()
         if path and not Path(path).suffix:
             path += ".md"
         if Path(path).suffix.lower() not in (".md", ".txt"):
             raise VaultError("в голограмме правятся только заметки .md и .txt")
+        before = self.vault.read(path) if self.vault.exists(path) else None
         rel = self.vault.save(path, text.replace("\r\n", "\n"), base)
-        await self.log(f"Заметка «{self.vault.title_of(rel)}» {'изменена' if base else 'создана'} в голограмме",
-                       journal=False)
+        what = "изменена" if base else "создана"
+        # «до» — только у изменённой заметки: у новой откат означал бы удаление, а это уже корзина
+        undo = {"kind": "note", "path": rel} if before is not None else None
+        self.audit.record(action="note.save", target=rel, actor=actor, risk=1, before=before, after=text,
+                          summary=f"Заметка «{self.vault.title_of(rel)}» {what}", undo=undo,
+                          meta={"mode": "edit" if base else "create"})
+        await self.log(f"Заметка «{self.vault.title_of(rel)}» {what} в голограмме", journal=False)
         await self.changed("notes")
         return {"path": rel, "version": content_version(self.vault.read(rel))}
 
@@ -821,6 +885,9 @@ class Jarvis:
 
     async def act_create_note(self, path: str, template: str | None = None, content: str | None = None) -> dict:
         rel = self.notes.create(path, template=template or None, when=self.now(), content=content)
+        self.audit.record(action="note.create", target=rel, risk=1, after=self.vault.read(rel),
+                          summary=f"Новая заметка «{self.vault.title_of(rel)}»",
+                          meta={"template": template or ""})
         await self.log(f"Новая заметка «{self.vault.title_of(rel)}»", journal=False)
         await self.changed("notes")
         return {"path": rel, "version": content_version(self.vault.read(rel))}
@@ -841,6 +908,8 @@ class Jarvis:
 
     async def act_trash_note(self, path: str) -> dict:
         res = self.notes.trash(path)
+        self.audit.record(action="note.trash", target=path, risk=2,
+                          summary=f"В корзину: «{path}»", meta={"trash": res.get("trash", "")})
         await self.log(f"В корзину: «{path}»", journal=False)
         await self.changed("notes")
         return res

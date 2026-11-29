@@ -1,12 +1,12 @@
 // A.T.O.M. — дашборд. Без сборки и фреймворков: модули ES.
 // Два режима: с сервером (REST + WebSocket к Python) и «только iPhone» — ядро работает прямо в Safari
 // (core/*.js), память — GitHub-репозиторий с хранилищем Obsidian. Интерфейс один и тот же.
-import { Reactor } from "./reactor.js?v=34";
-import { Voice } from "./voice.js?v=34";
-import { stagger } from "./motion.js?v=34";
-import { BrainPicker } from "./brain-picker.js?v=34";
-import { WindowManager } from "./windows.js?v=34";
-import { esc, fmtDay, plural, todayISO } from "./util.js?v=34";
+import { Reactor } from "./reactor.js?v=36";
+import { Voice } from "./voice.js?v=36";
+import { stagger } from "./motion.js?v=36";
+import { BrainPicker } from "./brain-picker.js?v=36";
+import { WindowManager } from "./windows.js?v=36";
+import { esc, fmtDay, plural, todayISO } from "./util.js?v=36";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -33,7 +33,7 @@ const voice = new Voice({
 });
 
 // ---------- API ----------
-async function api(path, { method = "GET", body, form } = {}) {
+async function api(path, { method = "GET", body, form, timeout = 30000 } = {}) {
   if (local) {
     try { return await local.request(method, path, body || {}); }
     catch (e) { throw Object.assign(new Error(e.message || String(e)), { status: e.status, data: e.data }); }
@@ -41,7 +41,17 @@ async function api(path, { method = "GET", body, form } = {}) {
   const opts = { method, credentials: "same-origin", headers: {} };
   if (form) opts.body = form;
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
-  const r = await fetch(path, opts);
+  // зависший запрос на мобильной сети иначе оставляет интерфейс в «АНАЛИЗ» навсегда
+  const ctrl = new AbortController();
+  const ms = form ? Math.max(timeout, 120000) : timeout;
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  opts.signal = ctrl.signal;
+  let r;
+  try { r = await fetch(path, opts); }
+  catch (e) {
+    if (e.name === "AbortError") throw Object.assign(new Error("сервер не ответил вовремя"), { status: 0, timeout: true });
+    throw e;
+  } finally { clearTimeout(timer); }
   if (r.status === 401) { showLogin(); throw new Error("нужен вход"); }
   const data = r.status === 204 ? null : await r.json().catch(() => null);
   if (!r.ok) throw Object.assign(new Error((data && data.error) || `HTTP ${r.status}`), { status: r.status, data });
@@ -57,7 +67,7 @@ async function boot() {
   const server = await fetch("api/session", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!server || server.standalone) {
     // сервера нет (GitHub Pages / с экрана «Домой») — Atom работает прямо на телефоне
-    SA = await import("./standalone.js?v=34");
+    SA = await import("./standalone.js?v=36");
     document.body.classList.add("standalone");
     if (!SA.hasSettings()) { hideBoot(); openSettings(true); return; }
     try {
@@ -92,13 +102,13 @@ async function boot() {
 // ---------- первый запуск, приглашение, кабинет оператора ----------
 async function startOperator() {
   document.querySelector("header.top")?.classList.add("hidden");
-  const { OperatorApp } = await import("./operator-app.js?v=34");
+  const { OperatorApp } = await import("./operator-app.js?v=36");
   try { await new OperatorApp($("#opapp"), { api, toast }).start(); }
   catch (e) { toast(`Кабинет оператора: ${e.message}`, "error"); }
 }
 
 async function acceptInvite(text, password = "", password2 = null) {
-  const { inviteToken } = await import("./team.js?v=34");
+  const { inviteToken } = await import("./team.js?v=36");
   const token = inviteToken(text);
   if (!token) throw new Error("Вставьте ссылку-приглашение целиком или код из неё");
   if (password2 !== null && password !== password2) throw new Error("Пароли не совпадают");
@@ -178,7 +188,7 @@ async function showGate(mode, token = "") {
   });
   $("#gate-op").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const { inviteToken } = await import("./team.js?v=34");
+    const { inviteToken } = await import("./team.js?v=36");
     const t = inviteToken(e.target.link.value);
     if (!t) { $("#gate-op-err").textContent = "Вставьте ссылку-приглашение целиком или код из неё"; return; }
     showGate("invite", t);                         // дальше — задать пароль
@@ -267,16 +277,27 @@ async function loadWeather() {
 }
 
 // ---------- WebSocket ----------
+let wsDelay = 1000;
 function connect() {
+  if (document.hidden) return;                  // в фоне не долбим сервер; вернёмся по visibilitychange
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => chip("#chip-sync", "on");
-  ws.onclose = () => { chip("#chip-sync", "bad"); setTimeout(connect, 2500); };
+  ws.onopen = () => { wsDelay = 1000; chip("#chip-sync", "on"); };
+  ws.onclose = () => {
+    chip("#chip-sync", "bad");
+    if (document.hidden) return;
+    const wait = wsDelay;
+    wsDelay = Math.min(30000, Math.round(wsDelay * 1.8));   // backoff: 1с → 30с, без шквала запросов
+    setTimeout(connect, wait);
+  };
   ws.onmessage = (m) => {
     let e; try { e = JSON.parse(m.data); } catch { return; }
     handleEvent(e);
   };
 }
+addEventListener("visibilitychange", () => {
+  if (!document.hidden && (!ws || ws.readyState > WebSocket.OPEN)) { wsDelay = 1000; connect(); }
+});
 
 function handleEvent(e) {
     const d = e.data || {};
@@ -497,29 +518,33 @@ $("#facts").addEventListener("click", (e) => { const li = e.target.closest(".hit
 const wins = new WindowManager();
 const openWindow = (id, arg) => wins.open(id, arg).catch((err) => { toast(err.message, "error"); return null; });
 
-wins.register("finance", { load: async () => new (await import("./finance.js?v=34")).FinanceWindow($("#fw"),
+wins.register("finance", { load: async () => new (await import("./finance.js?v=36")).FinanceWindow($("#fw"),
   { api, toast, store, openNote, today: () => todayISO(S?.now) }) });
-wins.register("map", { load: async () => new (await import("./map.js?v=34")).MapWindow($("#mw"),
+wins.register("map", { load: async () => new (await import("./map.js?v=36")).MapWindow($("#mw"),
   { api, toast, store, speak: (t) => { if (!voice.muted) voice.say(t); } }) });
-wins.register("exchange", { load: async () => new (await import("./exchange.js?v=34")).ExchangeWindow($("#xw"),
+wins.register("exchange", { load: async () => new (await import("./exchange.js?v=36")).ExchangeWindow($("#xw"),
   { api, toast, mode: "owner" }) });
-wins.register("team", { load: async () => new (await import("./team-admin.js?v=34")).TeamWindow($("#ow"),
+wins.register("team", { load: async () => new (await import("./team-admin.js?v=36")).TeamWindow($("#ow"),
   { api, toast, store, today: () => todayISO(S?.now), standalone: Boolean(local) }) });
 wins.register("apps", { load: async () => {
-  const { AppsWindow } = await import("./apps-window.js?v=34");
+  const { AppsWindow } = await import("./apps-window.js?v=36");
   const w = new AppsWindow($("#aw"), { api, toast, standalone: Boolean(local), launch: launchApp,
     openApp: (app) => openWindow("viewer", app),
     openPage: (a) => (a.kind === "project" ? openFiles({ kind: "project", name: a.name }) : openNote(a.note)) });
   new MutationObserver(() => markTab()).observe($("#aw"), { attributes: true, attributeFilter: ["class"] });
   return w;
 } });
-wins.register("viewer", { load: async () => new (await import("./app-viewer.js?v=34")).AppViewer($("#av"),
+wins.register("viewer", { load: async () => new (await import("./app-viewer.js?v=36")).AppViewer($("#av"),
   { api, toast }) });
-wins.register("globe", { load: async () => new (await import("./globe.js?v=34")).GlobeWindow($("#gw"),
+wins.register("globe", { load: async () => new (await import("./globe.js?v=36")).GlobeWindow($("#gw"),
   { api, toast, store }) });
-wins.register("system", { load: async () => new (await import("./system.js?v=34")).SystemWindow($("#sysw"),
+wins.register("system", { load: async () => new (await import("./system.js?v=36")).SystemWindow($("#sysw"),
   { api, toast, store, standalone: Boolean(local), device: () => api("/api/diagnostics"),
     settings: () => openSettings(false) }) });
+wins.register("journal", { load: async () => new (await import("./journal.js?v=36")).JournalWindow($("#jw"),
+  { api, toast }) });
+wins.register("calendar", { load: async () => new (await import("./calendar.js?v=36")).CalendarWindow($("#calw"),
+  { api, toast }) });
 wins.register("files", { load: () => fileManager() });
 
 /** Открыть своё окно по id каталога. Особые случаи — только там, где нужен другой режим или проверка. */
@@ -943,7 +968,7 @@ tick(); setInterval(tick, 1000);
 let fm = null;
 async function fileManager() {
   if (fm) return fm;
-  const { FileManager } = await import("./files.js?v=34");
+  const { FileManager } = await import("./files.js?v=36");
   fm = new FileManager($("#fm"), {
     api, toast, store,
     projects: () => (S ? S.projects : []),
@@ -973,7 +998,7 @@ async function openHolo() {
   const wasHidden = el.classList.contains("hidden");
   el.classList.remove("hidden");
   if (!holo) {
-    const { Hologram } = await import("./hologram.js?v=34");
+    const { Hologram } = await import("./hologram.js?v=36");
     holo = new Hologram(el, {
       onOpen: openNote,
       onStatus: (s) => { $("#holo-stats").textContent = s; },
@@ -996,7 +1021,7 @@ function panelInset() {
 
 async function notePanel() {
   if (notes) return notes;
-  const { NotePanel } = await import("./note-panel.js?v=34");
+  const { NotePanel } = await import("./note-panel.js?v=36");
   notes = new NotePanel($("#holo"), {
     api, toast,
     resolve: (name) => holoTitles.get(String(name).toLowerCase()) || holoTitles.get(String(name).split("/").pop().toLowerCase()) || null,
@@ -1037,7 +1062,7 @@ async function startCamera() {
 async function openTutorial({ from = null } = {}) {
   if (!holo) return;
   try {
-    const { GestureTutorial } = await import("./gesture-tutorial.js?v=34");
+    const { GestureTutorial } = await import("./gesture-tutorial.js?v=36");
     tutorial ??= new GestureTutorial({
       root: $("#holo"), holo, startCamera,
       say: (text) => { if (!voice.muted) voice.say(text); },
@@ -1088,7 +1113,7 @@ function flushGazeClicks() {
   if (!gazeClicks.length) return;
   const clicks = gazeClicks;
   gazeClicks = [];
-  import("./gaze.js?v=34").then(({ BLEND_KEYS, RAW_LANDMARKS }) => gazeRecord({
+  import("./gaze.js?v=36").then(({ BLEND_KEYS, RAW_LANDMARKS }) => gazeRecord({
     kind: "jarvis-gaze-usage", version: 1, created: new Date().toISOString(),
     screen: { w: innerWidth, h: innerHeight }, landmarks: RAW_LANDMARKS, blend: BLEND_KEYS, clicks,
   })).catch(() => { gazeClicks = clicks.concat(gazeClicks).slice(-200); });   // нет связи — попробуем позже
@@ -1109,7 +1134,7 @@ function eyesOff() {
   $("#holo").classList.remove("eyes");
 }
 async function calibrateEyes({ mode = null } = {}) {
-  const { GazeCalibration } = await import("./gaze-calibration.js?v=34");
+  const { GazeCalibration } = await import("./gaze-calibration.js?v=36");
   gazeCal ??= new GazeCalibration({
     root: $("#holo"), holo,
     say: (text) => { if (!voice.muted) voice.say(text); },
@@ -1122,7 +1147,7 @@ async function calibrateEyes({ mode = null } = {}) {
 }
 async function eyesOn() {
   const saved = savedGaze();
-  const { AdaptiveGaze, DEFAULT_MAGNET } = await import("./gaze.js?v=34");
+  const { AdaptiveGaze, DEFAULT_MAGNET } = await import("./gaze.js?v=36");
   await holo.startGaze($("#holo-video"), $("#holo-hands"), {
     ...(saved ? { model: AdaptiveGaze.fromJSON(saved.adaptive), errorPx: saved.errorPx } : {}),
     magnet: store.get("gaze_magnet", DEFAULT_MAGNET),
@@ -1147,7 +1172,15 @@ addEventListener("orientationchange", () => {
 });
 
 
-// PWA
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// PWA: новый воркер забирает управление — перезагружаемся один раз, иначе страница живёт на старых ?v=
+let swReloading = false;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swReloading) return;
+    swReloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 
 boot();

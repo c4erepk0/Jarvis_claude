@@ -36,7 +36,18 @@ Python 3.11+ · aiohttp (веб + WebSocket) · anthropic SDK (Claude) · edge-t
   JS-ядро — `core/models.js` (только Claude). У Haiku — без `fallbacks` и поиска. Тест — `tests/test_models.py`.
 - `jarvis/protocols.py` — протоколы (встроенные + `Jarvis/Protocols.md`).
 - `jarvis/vault.py` — безопасные пути, атомарная запись, frontmatter, поиск, граф, наблюдение за изменениями.
-- `jarvis/tasks.py` (формат Obsidian Tasks) · `jarvis/finance.py` (таблицы по месяцам, копейки; `analytics()` —
+- **Журнал действий** — `jarvis/audit.py`: append-only JSONL в `data/audit/` с цепочкой хешей (`verify()`),
+  классами риска и снимками «до» для отката правок заметок (последние 200). Пишут `act_save_note`,
+  `act_create_note`, `act_trash_note`, `act_add_task`, `act_complete_task`, `act_money`, `confirm.*` и правка
+  заметки оператором. API только владельцу — `GET /api/audit`, `GET /api/audit/verify`,
+  `POST /api/audit/{id}/undo`; окно «Журнал» — `static/journal.js` (#jw, каталог, группа «Система»).
+  Инструкция — [docs/audit.md](docs/audit.md), тест — `tests/test_audit.py`.
+- **Календарь** — `jarvis/calendar.py`: подписки `.ics` (`CALENDAR_ICS`), разбор VEVENT и RRULE-повторов,
+  часовые пояса и «весь день», кэш `data/calendar.json`; окно `static/calendar.js` (#calw, каталог, «Дела»,
+  `server: true`), API — `GET /api/calendar`, `POST /api/calendar/refresh` (только владелец).
+  Инструкция — [docs/calendar.md](docs/calendar.md), тест — `tests/test_calendar.py`.
+- `jarvis/tasks.py` (формат Obsidian Tasks; **повтор `🔁`**: `next_date`/`_repeat_line` создают следующую
+  задачу при выполнении, конец месяца не съезжает; паритет — `core/tasks.js`, тест `tests/test_recurrence.py`) · `jarvis/finance.py` (таблицы по месяцам, копейки; `analytics()` —
   динамика, категории к среднему, регулярные платежи, частые операции, выводы) · `jarvis/memory.py`.
 - `jarvis/assets.py` — активы и долги (`Finance/Assets.md`), котировки без ключей (`Quotes`: Мосбиржа ISS, CoinGecko,
   ЦБ; в тестах — фейк из `conftest.py`), оценка имущества по виду (`PROPERTY`), долги из проектов с тегом `долг`,
@@ -137,7 +148,8 @@ Python 3.11+ · aiohttp (веб + WebSocket) · anthropic SDK (Claude) · edge-t
 - `static/windows.js` — **менеджер окон**: `register(id, {load})` → `open(id, arg)` → одно окно на экране,
   `dismiss()` для Esc; окно, отказавшееся закрыться (несохранённая правка в «Хранилище»), отменяет переход.
   Новые экраны регистрируются здесь, а не открываются вручную (`tests/js/windows.test.mjs`).
-- `static/util.js` — один `esc()` на всё приложение, `todayISO()` (ISO `ГГГГ-ММ-ДД` из Date и из `S.now`),
+- `static/util.js` — один `esc()` на всё приложение и `safeUrl()` для ссылок из данных (RSS, frontmatter, OSM):
+  `esc()` не защищает от `javascript:`, поэтому схемы проверяются отдельно; `todayISO()` (ISO `ГГГГ-ММ-ДД` из Date и из `S.now`),
   `fmtDay()` для человека; `static/geom.js` — `dist2d` для жестов и взгляда (`tests/js/util.test.mjs`).
   Карта дел и точек входа — [docs/processes.md](docs/processes.md).
 - `jarvis/webapp/` — `index.html`, `static/{app,reactor,voice,hologram}.js`, `app.css`, `sw.js`. Ядро — сфера из частиц
@@ -209,6 +221,10 @@ Python 3.11+ · aiohttp (веб + WebSocket) · anthropic SDK (Claude) · edge-t
   и `app.js`: иначе браузер держит старые модули по прежнему URL и интерфейс обновляется наполовину. Версии
   сверяет `tests/js/assets-version.test.mjs`; статика отдаётся с `Cache-Control: no-cache` (перепроверка по ETag).
 - `vault-template/` — стартовое хранилище. `sync/` и `docs/sync.md` — LiveSync (CouchDB + мост) и Syncthing.
+
+- **Сервис-воркер** — `sw.js`: `SHELL` перечисляет весь граф модулей (static/ + core/ + `app.css?v=`), тест
+  `assets-version.test.mjs` сверяет его с файлами; `?invite=` не кэшируется; после `controllerchange` страница
+  перезагружается один раз.
 
 ## Правила
 - Работа — в ветках и через PR в `main`; CI зелёный (`make check`).

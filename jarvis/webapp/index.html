@@ -9,19 +9,19 @@
 <meta name="apple-mobile-web-app-title" content="ATOM">
 <title>A.T.O.M.</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="static/icon.svg?v=34" type="image/svg+xml">
-<link rel="apple-touch-icon" href="static/apple-touch-icon.png?v=34">
+<link rel="icon" href="static/icon.svg?v=36" type="image/svg+xml">
+<link rel="apple-touch-icon" href="static/apple-touch-icon.png?v=36">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="static/app.css?v=34">
+<link rel="stylesheet" href="static/app.css?v=36">
 </head>
 <body>
 <!-- загрузка -->
 <div id="boot" class="boot">
   <div class="boot-inner">
     <div class="boot-logo">A.T.O.M.</div>
-    <div class="boot-sub">MK·II</div>
+    <div class="boot-sub">MK·III</div>
     <pre id="boot-log" class="boot-log"></pre>
   </div>
 </div>
@@ -31,7 +31,7 @@
   <form id="login-form" class="login-box panel">
     <div class="panel-h">Вход</div>
     <p class="muted">Введите код доступа.</p>
-    <input id="login-code" type="password" autocomplete="current-password" placeholder="Код доступа" required>
+    <input id="login-code" type="password" autocomplete="current-password" placeholder="Код доступа" aria-label="Код доступа" required>
     <button class="btn primary" type="submit">ВОЙТИ</button>
     <p id="login-err" class="err"></p>
     <button type="button" class="link" id="login-op">Я оператор — у меня приглашение</button>
@@ -44,7 +44,7 @@
 <div id="opapp" class="opapp hidden"></div>
 
 <header class="top">
-  <div class="brand"><span class="brand-mark">A.T.O.M.</span><span class="brand-ver">MK·II</span></div>
+  <div class="brand"><span class="brand-mark">A.T.O.M.</span><span class="brand-ver">MK·III</span></div>
   <div class="chips">
     <span class="chip" id="chip-brain" title="Мозг Claude">BRAIN</span>
     <span class="chip" id="chip-sync" title="Связь с сервером и Obsidian">SYNC</span>
@@ -69,7 +69,7 @@
       </div>
       <ul class="tasks" id="tasks-list"></ul>
       <form class="inline-add" id="task-form">
-        <input id="task-input" placeholder="Новая задача…" title="Можно «завтра», «в пятницу», «срочно»" autocomplete="off">
+        <input id="task-input" aria-label="Новая задача" placeholder="Новая задача…" title="Можно «завтра», «в пятницу», «срочно»" autocomplete="off">
         <button class="btn" type="submit">+</button>
       </form>
     </article>
@@ -83,7 +83,7 @@
     </article>
     <article class="panel" id="p-memory">
       <div class="panel-h">Память <span class="h-meta" id="memory-meta"></span><button class="h-btn" id="mem-files" title="Хранилище: все заметки">▤</button></div>
-      <form class="inline-add" id="mem-form"><input id="mem-q" placeholder="Поиск по Obsidian…" autocomplete="off"><button class="btn" type="submit">⌕</button></form>
+      <form class="inline-add" id="mem-form"><input id="mem-q" aria-label="Поиск по Obsidian" placeholder="Поиск по Obsidian…" autocomplete="off"><button class="btn" type="submit">⌕</button></form>
       <ul class="facts" id="facts"></ul>
     </article>
   </section>
@@ -97,14 +97,14 @@
     </div>
     <div class="transcript" id="transcript">
       <div class="heard" id="heard"></div>
-      <div class="said" id="said">Инициализация…</div>
+      <div class="said" id="said" role="status" aria-live="polite">Инициализация…</div>
     </div>
     <div class="confirms" id="confirms"></div>
     <form class="command" id="cmd-form">
       <button type="button" class="icon-btn" id="btn-mic" title="Говорить (или скажите «Атом»)" aria-label="Микрофон">
         <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-2.07A7 7 0 0 0 19 12h-2Z"/></svg>
       </button>
-      <input id="cmd" placeholder="Спросите или поручите…" autocomplete="off" enterkeyhint="send">
+      <input id="cmd" aria-label="Команда или вопрос" placeholder="Спросите или поручите…" autocomplete="off" enterkeyhint="send">
       <label class="icon-btn" id="btn-scan" title="Сканировать фото (чек, документ)" aria-label="Камера">
         <svg viewBox="0 0 24 24"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 14a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>
         <input type="file" id="scan-file" accept="image/*" capture="environment" hidden>
@@ -157,22 +157,26 @@
   </div>
 </div>
 
-<div class="fw aw hidden" id="aw" role="dialog" aria-label="Приложения"></div>
+<div class="fw aw hidden" id="aw" role="dialog" aria-modal="true" aria-label="Приложения"></div>
 
-<div class="fw gw hidden" id="gw" role="dialog" aria-label="Глобус: новости, прогнозы и тактика"></div>
+<div class="fw gw hidden" id="gw" role="dialog" aria-modal="true" aria-label="Глобус: новости, прогнозы и тактика"></div>
 
-<div class="fw sysw hidden" id="sysw" role="dialog" aria-label="Настройки и диагностика"></div>
+<div class="fw sysw hidden" id="sysw" role="dialog" aria-modal="true" aria-label="Настройки и диагностика"></div>
 
-<div class="av hidden" id="av" role="dialog" aria-label="Приложение"></div>
+<div class="fw jw hidden" id="jw" role="dialog" aria-modal="true" aria-label="Журнал: что сделал Atom"></div>
 
-<div class="fw tw hidden" id="ow" role="dialog" aria-label="Команда: операторы, чат, встречи"></div>
-<div class="fw xw hidden" id="xw" role="dialog" aria-label="Обмен файлами: папки, загрузка, доступ"></div>
+<div class="fw calw hidden" id="calw" role="dialog" aria-modal="true" aria-label="Календарь: события и встречи"></div>
 
-<div class="mw hidden" id="mw" role="dialog" aria-label="Карта и навигация"></div>
+<div class="av hidden" id="av" role="dialog" aria-modal="true" aria-label="Приложение"></div>
 
-<div class="fw hidden" id="fw" role="dialog" aria-label="Финансы: аналитика, активы, долги"></div>
+<div class="fw tw hidden" id="ow" role="dialog" aria-modal="true" aria-label="Команда: операторы, чат, встречи"></div>
+<div class="fw xw hidden" id="xw" role="dialog" aria-modal="true" aria-label="Обмен файлами: папки, загрузка, доступ"></div>
 
-<div class="fm hidden" id="fm" role="dialog" aria-label="Хранилище: заметки и проекты"></div>
+<div class="mw hidden" id="mw" role="dialog" aria-modal="true" aria-label="Карта и навигация"></div>
+
+<div class="fw hidden" id="fw" role="dialog" aria-modal="true" aria-label="Финансы: аналитика, активы, долги"></div>
+
+<div class="fm hidden" id="fm" role="dialog" aria-modal="true" aria-label="Хранилище: заметки и проекты"></div>
 
 <div class="holo hidden" id="holo">
   <div class="holo-ui">
@@ -194,6 +198,6 @@
   <canvas id="holo-hands" class="holo-hands hidden"></canvas>
 </div>
 
-<script type="module" src="static/app.js?v=34"></script>
+<script type="module" src="static/app.js?v=36"></script>
 </body>
 </html>

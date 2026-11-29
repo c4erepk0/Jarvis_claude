@@ -9,6 +9,8 @@ export const PRIORITY_BY_NAME = { highest: "🔺", high: "⏫", medium: "🔼", 
 const TAG = /(?<![\w/а-яё])#([\wа-яё][\wа-яё/-]*)/gi;
 const SKIP = ["Templates/", "Шаблоны/"];
 const STATUS = { " ": "todo", "/": "doing", x: "done", X: "done", "-": "cancelled" };
+const WEEKDAYS = { monday: 0, tuesday: 1, wednesday: 2, thursday: 3, friday: 4, saturday: 5, sunday: 6,
+  понедельник: 0, вторник: 1, среда: 2, четверг: 3, пятница: 4, суббота: 5, воскресенье: 6 };
 const MARK = { todo: " ", doing: "/", done: "x", cancelled: "-" };
 
 export function lineHash(line) {
@@ -30,6 +32,8 @@ export function parseLine(path, lineno, line) {
   let priority = 2;
   for (const [sign, v] of PRIORITY) if (body.includes(sign)) { priority = v; break; }
   const tags = [...body.matchAll(TAG)].map((x) => x[1].toLowerCase());
+  const rec = /🔁\s*([^📅⏳🛫➕✅❌#]+)/u.exec(body);
+  const recurrence = rec ? rec[1].trim().toLowerCase() : "";
   let text = body;
   for (const sign of Object.values(SIGNS)) text = text.replace(new RegExp(sign + "\\s*" + DATE, "gu"), "");
   text = text.replace(/🔁[^📅⏳🛫➕✅❌]*/u, "");
@@ -37,7 +41,7 @@ export function parseLine(path, lineno, line) {
   text = text.replace(/\s{2,}/g, " ").trim();
   text = text.replace(/(?:\s+#[\wа-яё][\wа-яё/-]*)+$/i, "").trim() || text;
   return { id: `${path}:${lineno}:${lineHash(line)}`, path, line: lineno, text, status: STATUS[m[2]], priority,
-    due: dates.due, scheduled: dates.scheduled, created: dates.created, done: dates.done, tags };
+    due: dates.due, scheduled: dates.scheduled, created: dates.created, done: dates.done, tags, recurrence };
 }
 
 export function formatTask(text, { due, priority, tags = [], created } = {}) {
@@ -50,6 +54,54 @@ export function formatTask(text, { due, priority, tags = [], created } = {}) {
   if (created) parts.push(`➕ ${created}`);
   if (due) parts.push(`📅 ${due}`);
   return "- [ ] " + parts.join(" ");
+}
+
+
+const iso = (dt) => dt.toISOString().slice(0, 10);
+
+function addMonths(isoDay, n) {
+  const [y, m, d] = isoDay.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+  dt.setUTCDate(Math.min(d, last));
+  return iso(dt);
+}
+
+/** Следующая дата по правилу повтора (порт next_date из jarvis/tasks.py). */
+export function nextDate(base, rule) {
+  const r = String(rule || "").toLowerCase().trim().replace(/^every\s+/, "").trim();
+  if (!r) return null;
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const plus = (days) => { const x = new Date(dt); x.setUTCDate(x.getUTCDate() + days); return iso(x); };
+  if (["day", "daily", "день", "ежедневно"].includes(r)) return plus(1);
+  if (["weekday", "рабочий день"].includes(r)) {
+    let n = 1;
+    while ([0, 6].includes(new Date(Date.UTC(y, m - 1, d + n)).getUTCDay())) n += 1;
+    return plus(n);
+  }
+  if (["week", "weekly", "неделя", "еженедельно"].includes(r)) return plus(7);
+  if (["month", "monthly", "месяц", "ежемесячно"].includes(r)) return addMonths(base, 1);
+  const many = /^(\d+)\s*(day|week|month|дн\w*|недел\w*|мес\w*)/.exec(r);
+  if (many) {
+    const n = Math.max(1, Math.min(365, Number(many[1])));
+    if (many[2].startsWith("day") || many[2].startsWith("дн")) return plus(n);
+    if (many[2].startsWith("week") || many[2].startsWith("недел")) return plus(n * 7);
+    return addMonths(base, n);
+  }
+  if (r in WEEKDAYS) {
+    const delta = (WEEKDAYS[r] - ((dt.getUTCDay() + 6) % 7) + 7) % 7 || 7;
+    return plus(delta);
+  }
+  return null;
+}
+
+function repeatLine(line, nextDue) {
+  let body = line.replace(new RegExp("\\s*[✅❌]\\s*" + DATE, "gu"), "");
+  body = body.replace(/\[[ xX/–-]\]/, "[ ]");
+  if (new RegExp("📅\\s*" + DATE, "u").test(body)) body = body.replace(new RegExp("📅\\s*" + DATE, "u"), `📅 ${nextDue}`);
+  else body = `${body.trimEnd()} 📅 ${nextDue}`;
+  return body;
 }
 
 export class TaskBook {
@@ -132,6 +184,11 @@ export class TaskBook {
       if (status === "done") body += ` ✅ ${ref}`;
       if (status === "cancelled") body += ` ❌ ${ref}`;
       lines[i] = `${m[1]}- [${MARK[status]}] ${body}`;
+      const current = parseLine(path, i, lines[i]);
+      if (status === "done" && current && current.recurrence) {
+        const nxt = nextDate(current.due || ref, current.recurrence);
+        if (nxt) lines.splice(i + 1, 0, repeatLine(lines[i], nxt));
+      }
       result = parseLine(path, i, lines[i]);
       return lines.join("\n");
     });

@@ -3,9 +3,9 @@
 // Мост с приложением (app-bridge.js): готовые файлы приложение отдаёт Atom, и Atom показывает своё окно «Файл готов»
 // (во встроенной странице браузер не даёт скачать файл или вызвать «Поделиться», особенно на iPhone); общие данные
 // приложения хранит Atom (/api/appdata, у оператора — /api/op/appdata) и рассылает изменения всем открытым копиям.
-import { esc } from "./markdown.js?v=34";
-import { appIcon } from "./apps-catalog.js?v=34";
-import { embeddableUrl, fileFromMessage, fileSize, fromApp, toApp } from "./app-bridge.js?v=34";
+import { esc } from "./markdown.js?v=36";
+import { appIcon } from "./apps-catalog.js?v=36";
+import { embeddableUrl, fileFromMessage, fileSize, fromApp, toApp } from "./app-bridge.js?v=36";
 
 const CLIENT = Math.random().toString(36).slice(2, 10);
 
@@ -41,7 +41,7 @@ export class AppViewer {
     this.el("ext").href = url.href;
     this.el("sync").classList.add("hidden");
     this.el("frame").innerHTML = `<iframe src="${esc(url.href)}" title="${esc(app.name)}" referrerpolicy="no-referrer"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
       allow="clipboard-write; web-share; fullscreen"></iframe>
       <p class="av-hint muted">Если страница не появилась — сайт не разрешает встраивание: нажмите «↗ В новой вкладке».</p>`;
     this.frame = this.el("frame").querySelector("iframe");

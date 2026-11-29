@@ -2,9 +2,9 @@
 // открыл), приложения из каталога (к которым дан доступ), личные заметки (папка Команда/<Имя>/) и доверенные
 // заметки владельца (читать или править), чат с владельцем, свои устройства (выйти на любом) и пароль.
 // Сервер пускает оператора только в /api/op/… и /api/sessions (web.py), события WebSocket приходят только его.
-import { esc, renderMarkdown } from "./markdown.js?v=34";
-import { fmtDay } from "./util.js?v=34";
-import { chatDays, seen } from "./team.js?v=34";
+import { esc, renderMarkdown } from "./markdown.js?v=36";
+import { fmtDay, safeUrl } from "./util.js?v=36";
+import { chatDays, seen } from "./team.js?v=36";
 
 const STATUS = { idea: "идея", active: "в работе", paused: "на паузе", done: "завершён" };
 const TABS = [["tasks", "Задачи"], ["meet", "Встречи"], ["proj", "Проекты"], ["apps", "Приложения"], ["exchange", "Обмен"], ["notes", "Заметки"], ["chat", "Чат"], ["me", "Устройства"]];
@@ -111,7 +111,7 @@ export class OperatorApp {
       <div class="app-meta"><span class="pill">${esc(LEVEL[a.level] || a.level)}</span></div>
       <div class="app-acts">
         ${a.kind === "builtin" || a.url ? `<button class="btn primary" data-app-open="${i}">Открыть</button>` : ""}
-        ${a.url ? `<a class="btn ghost" href="${esc(a.url)}" target="_blank" rel="noopener" title="В новой вкладке">↗</a>` : ""}
+        ${safeUrl(a.url) ? `<a class="btn ghost" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="В новой вкладке">↗</a>` : ""}
         ${a.note && a.level === "manage" ? `<button class="btn ghost" data-app-note="${esc(a.note)}">✎ Заметка</button>` : ""}
       </div></article>`).join("")}</div>`;
   }
@@ -120,7 +120,7 @@ export class OperatorApp {
     if (a.kind === "builtin" && a.id === "builtin:exchange") { await this.exchangeApp(); return; }
     if (a.kind === "builtin" && a.id === "builtin:map") {
       if (!this.map) {
-        const { MapWindow } = await import("./map.js?v=34");
+        const { MapWindow } = await import("./map.js?v=36");
         const store = { get: (k, d) => { try { const v = localStorage.getItem(`atom.op.${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
           set: (k, v) => { try { localStorage.setItem(`atom.op.${k}`, JSON.stringify(v)); } catch { /* приватный режим */ } } };
         this.map = new MapWindow(document.getElementById("mw"), { api: this.api, toast: this.toast, store, places: false,
@@ -130,7 +130,7 @@ export class OperatorApp {
       return;
     }
     if (!this.viewer) {
-      const { AppViewer } = await import("./app-viewer.js?v=34");
+      const { AppViewer } = await import("./app-viewer.js?v=36");
       this.viewer = new AppViewer(document.getElementById("av"), { api: this.api, toast: this.toast, storeApi: "/api/op/appdata" });
     }
     this.viewer.open(a);
@@ -156,7 +156,7 @@ export class OperatorApp {
   /** Приложение «Обмен файлами»: выданные папки, скачивание и загрузка туда, где разрешено. */
   async exchangeApp(folder = "") {
     if (!this.exchange) {
-      const { ExchangeWindow } = await import("./exchange.js?v=34");
+      const { ExchangeWindow } = await import("./exchange.js?v=36");
       this.exchange = new ExchangeWindow(document.getElementById("xw"),
         { api: this.api, toast: this.toast, mode: "operator" });
     }

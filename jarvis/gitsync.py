@@ -49,7 +49,12 @@ class GitSync:
             "git", *self._auth(), *args, cwd=str(cwd or self.path),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
-        out, _ = await proc.communicate()
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 120)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise GitSyncError("git не ответил за 2 минуты — проверьте сеть и репозиторий") from None
         text = out.decode("utf-8", "replace").strip()
         if check and proc.returncode != 0:
             # не показываем токен даже случайно

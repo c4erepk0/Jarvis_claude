@@ -120,6 +120,7 @@ class Config:
     news_enabled: bool = True       # опрашивать ленты новостей и сейсмику USGS
     news_interval: int = 10         # раз в сколько минут
     news_feeds: str = ""            # свои RSS/Atom через запятую; пусто — встроенные (BBC, Al Jazeera, РИА, ТАСС…)
+    calendar_ics: str = ""          # ссылки на .ics через запятую (Яндекс, Google, Nextcloud) — календарь без OAuth
     news_alerts: bool = True        # сильный прогноз по рынку ваших активов — оповещение (и в Telegram)
     # --- Обмен файлами с операторами (jarvis/fileshare.py): папки на этом сервере ---
     exchange_max_mb: int = 32       # больше — не принимаем
@@ -273,6 +274,7 @@ def load_config() -> Config:
         news_enabled=_bool("NEWS_ENABLED", True),
         news_interval=max(2, _int("NEWS_INTERVAL", 10)),
         news_feeds=_str("NEWS_FEEDS"),
+        calendar_ics=_str("CALENDAR_ICS"),
         news_alerts=_bool("NEWS_ALERTS", True),
         exchange_max_mb=max(1, min(200, _int("EXCHANGE_MAX_MB", 32))),
         exchange_quota_mb=max(10, _int("EXCHANGE_QUOTA_MB", 2000)),

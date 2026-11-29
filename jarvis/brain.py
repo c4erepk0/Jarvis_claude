@@ -348,6 +348,7 @@ class Brain:
             messages=messages,
             output_config={"effort": self.j.cfg.effort},
             cache_control={"type": "ephemeral"},
+            timeout=180,                     # SDK по умолчанию ждёт 10 минут × 2 ретрая — для голоса это вечность
             **extra,
         )
 

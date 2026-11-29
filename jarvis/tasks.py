@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import re
 from dataclasses import asdict, dataclass, field
@@ -34,6 +35,7 @@ class Task:
     created: str | None = None
     done: str | None = None
     tags: list[str] = field(default_factory=list)
+    recurrence: str = ""      # «every day», «every 2 weeks», «every monday» — правило повтора Obsidian Tasks
     raw: str = ""
 
     @property
@@ -68,6 +70,8 @@ def parse_line(path: str, lineno: int, line: str) -> Task | None:
             prio = value
             break
     tags = [t.lower() for t in TAG.findall(body)]
+    rec = re.search(r"🔁\s*([^📅⏳🛫➕✅❌#]+)", body)
+    recurrence = rec.group(1).strip().lower() if rec else ""
     text = body
     for sign in SIGNS.values():
         text = re.sub(re.escape(sign) + r"\s*" + DATE_RX, "", text)
@@ -78,7 +82,7 @@ def parse_line(path: str, lineno: int, line: str) -> Task | None:
     text = re.sub(r"(?:\s+#[\w][\w/\-]*)+$", "", text, flags=re.UNICODE).strip() or text
     return Task(id=f"{path}:{lineno}:{_line_hash(line)}", path=path, line=lineno, text=text, status=status,
                 priority=prio, due=dates["due"], scheduled=dates["scheduled"], created=dates["created"],
-                done=dates["done"], tags=tags, raw=line)
+                done=dates["done"], tags=tags, recurrence=recurrence, raw=line)
 
 
 def format_task(text: str, *, due: date | None = None, priority: str | None = None,
@@ -95,6 +99,60 @@ def format_task(text: str, *, due: date | None = None, priority: str | None = No
     if due:
         parts.append(f"📅 {due.isoformat()}")
     return "- [ ] " + " ".join(parts)
+
+
+WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6,
+            "понедельник": 0, "вторник": 1, "среда": 2, "четверг": 3, "пятница": 4, "суббота": 5, "воскресенье": 6}
+
+
+def _add_months(base: date, n: int) -> date:
+    month = base.month - 1 + n
+    year = base.year + month // 12
+    month = month % 12 + 1
+    day = min(base.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def next_date(base: date, rule: str) -> date | None:
+    """Следующая дата по правилу Obsidian Tasks. None — правило не поняли (задачу не повторяем)."""
+    r = (rule or "").lower().strip().removeprefix("every ").strip()
+    if not r:
+        return None
+    if r in ("day", "daily", "день", "ежедневно"):
+        return base + timedelta(days=1)
+    if r in ("weekday", "рабочий день"):
+        d = base + timedelta(days=1)
+        while d.weekday() > 4:
+            d += timedelta(days=1)
+        return d
+    if r in ("week", "weekly", "неделя", "еженедельно"):
+        return base + timedelta(weeks=1)
+    if r in ("month", "monthly", "месяц", "ежемесячно"):
+        return _add_months(base, 1)
+    m = re.match(r"(\d+)\s*(day|week|month|дн\w*|недел\w*|мес\w*)", r)
+    if m:
+        n = max(1, min(365, int(m.group(1))))
+        unit = m.group(2)
+        if unit.startswith(("day", "дн")):
+            return base + timedelta(days=n)
+        if unit.startswith(("week", "недел")):
+            return base + timedelta(weeks=n)
+        return _add_months(base, n)
+    if r in WEEKDAYS:
+        delta = (WEEKDAYS[r] - base.weekday()) % 7 or 7
+        return base + timedelta(days=delta)
+    return None
+
+
+def _repeat_line(line: str, next_due: date) -> str:
+    """Строка следующего повторения: снять отметку выполнения, поставить новую дату, правило оставить."""
+    body = re.sub(r"\s*[✅❌]\s*" + DATE_RX, "", line)
+    body = re.sub(r"\[[ xX/–-]\]", "[ ]", body, count=1)
+    if re.search("📅\\s*" + DATE_RX, body):
+        body = re.sub("📅\\s*" + DATE_RX, f"📅 {next_due.isoformat()}", body)
+    else:
+        body = body.rstrip() + f" 📅 {next_due.isoformat()}"
+    return body
 
 
 class TaskBook:
@@ -201,6 +259,9 @@ class TaskBook:
         path, lines, i = self._locate(task_id)
         m = TASK_LINE.match(lines[i])
         assert m
+        before = parse_line(path, i, lines[i])
+        if before and before.status == status == "done":
+            return before                                   # уже выполнена: второй раз следующую не плодим
         mark = {"todo": " ", "doing": "/", "done": "x", "cancelled": "-"}[status]
         body = re.sub(r"\s*[✅❌]\s*" + DATE_RX, "", m.group(3))
         if status == "done":
@@ -208,6 +269,12 @@ class TaskBook:
         elif status == "cancelled":
             body += f" ❌ {ref.isoformat()}"
         lines[i] = f"{m.group(1)}- [{mark}] {body}"
+        # повтор: выполнена задача с 🔁 — сразу появляется следующая с новой датой (как в Obsidian Tasks)
+        current = parse_line(path, i, lines[i])
+        if status == "done" and current and current.recurrence:
+            nxt = next_date(date.fromisoformat(current.due) if current.due else ref, current.recurrence)
+            if nxt:
+                lines.insert(i + 1, _repeat_line(lines[i], nxt))
         self.vault.write(path, "\n".join(lines) + "\n")
         task = parse_line(path, i, lines[i])
         assert task

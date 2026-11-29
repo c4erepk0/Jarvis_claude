@@ -238,7 +238,14 @@ class Projects:
     async def fetch_stats(self, project: Project) -> dict | None:
         if not project.stats_url:
             return None
-        token = os.getenv(project.stats_token_env, "") if project.stats_token_env else ""
+        token = ""
+        if project.stats_token_env:
+            # имя переменной берётся из заметки, а заметку правит оператор: чужие ключи (ANTHROPIC_API_KEY и др.)
+            # наружу не отдаём — только собственные токены статистики
+            if project.stats_token_env.startswith(("STATS_", "IPASTORE_", "JARVIS_STATS_")):
+                token = os.getenv(project.stats_token_env, "")
+            else:
+                return {"error": "stats_token_env: разрешены только STATS_*, IPASTORE_* и JARVIS_STATS_*"}
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
             s = await self.http()

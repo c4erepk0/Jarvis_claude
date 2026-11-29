@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import re
 import secrets
 import time
@@ -109,10 +110,22 @@ class Operators:
 
     # ---------- хранение ----------
     def _load(self) -> dict:
+        """Нет файла — первый запуск; файл битый — авария, а не «пусто».
+        Иначе при незаданном коде доступа дашборд открывался бы всем (fail-open)."""
+        if not self.path.exists():
+            return {"owner": {}, "operators": []}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            data = {}
+        except (OSError, ValueError) as e:
+            bak = self.path.with_suffix(".corrupt.json")
+            try:
+                shutil.copy2(self.path, bak)
+            except OSError:
+                pass
+            raise RuntimeError(f"файл доступа повреждён ({self.path}): {e}. "
+                               f"Копия — {bak.name}; исправьте его или удалите, чтобы начать заново") from e
+        if not isinstance(data, dict):
+            raise RuntimeError(f"файл доступа повреждён ({self.path}): ожидался объект")
         data.setdefault("owner", {})
         data.setdefault("operators", [])
         return data

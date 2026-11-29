@@ -23,7 +23,19 @@ export class Reactor {
     this.focus = null;       // {until, total}
     this.gl = null;          // ParticleSphere, когда three.js загрузился
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    // iOS сыплет resize при сворачивании адресной строки: пересоздавать canvas на каждое событие нельзя
+    let rt = 0;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => this.resize(), 180); });
+    // невидимая колонка (display:none) не должна крутить draw() и WebGL — телефон греется и садится
+    this.active = !document.hidden;
+    document.addEventListener("visibilitychange", () => { this.active = !document.hidden && this.onScreen !== false; });
+    if (typeof IntersectionObserver !== "undefined") {
+      this.io = new IntersectionObserver((es) => {
+        this.onScreen = es.some((e) => e.isIntersecting);
+        this.active = !document.hidden && this.onScreen;
+      }, { threshold: 0 });
+      this.io.observe(this.c);
+    }
     requestAnimationFrame((ts) => this.frame(ts));
     this.loadParticles();
   }
@@ -31,7 +43,7 @@ export class Reactor {
   async loadParticles() {
     if (typeof WebGLRenderingContext === "undefined" || new URLSearchParams(location.search).has("flat")) return;
     try {
-      const { ParticleSphere } = await import("./particle-sphere.js?v=34");
+      const { ParticleSphere } = await import("./particle-sphere.js?v=36");
       this.gl = new ParticleSphere(this.c.parentElement);
       this.c.parentElement.classList.add("particles");
     } catch (e) {
@@ -56,6 +68,7 @@ export class Reactor {
   frame(ts) {
     const dt = Math.min(0.05, (ts - (this.last || ts)) / 1000);
     this.last = ts;
+    if (this.active === false) { requestAnimationFrame((t) => this.frame(t)); return; }
     const speed = { idle: 0.25, listening: 0.6, thinking: 1.4, speaking: 0.8, alert: 0.9, error: 0.9 }[this.state];
     this.t += dt * speed * (CALM?.matches ? 0.2 : 1);
     this.level += (this.target - this.level) * Math.min(1, dt * 12);

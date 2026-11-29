@@ -6,10 +6,10 @@
 //  «Рядом» — кафе, аптеки, метро… (Overpass), сохранённые места (Jarvis/Places.md через /api/places),
 //  слои «Карта / Тёмная / Спутник», 3D-здания и наклон, линейка, «поделиться».
 // Логика без DOM — geo.js (тест — tests/js/geo.test.mjs).
-import { esc } from "./util.js?v=34";
+import { esc, safeUrl } from "./util.js?v=36";
 import { HERE_VIEW, NEARBY, PROFILES, WORLD, arrival, bearing, coordsText, distance, formatDistance, formatDuration,
   lineLength, overpassQuery, parseCoords, parseNominatim, parseOverpass, parsePhoton, parseRoute, progress,
-  routeUrl, shareLink, spoken } from "./geo.js?v=34";
+  routeUrl, shareLink, spoken } from "./geo.js?v=36";
 
 const ML_VER = "4.7.1";
 const ML_JS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.js`;
@@ -300,7 +300,7 @@ export class MapWindow {
     if (fit) this.map.flyTo({ center: place.center, zoom: Math.max(this.map.getZoom(), 16), speed: 1.4, essential: true });
     const saved = this.places.some((p) => p.name === place.name && Math.abs(p.lon - place.center[0]) < 1e-5);
     const meta = [place.hours && `🕒 ${esc(place.hours)}`, place.phone && `☎ <a href="tel:${esc(place.phone)}">${esc(place.phone)}</a>`,
-      place.site && `<a href="${esc(place.site)}" target="_blank" rel="noopener">сайт ↗</a>`].filter(Boolean).join(" · ");
+      safeUrl(place.site) && `<a href="${esc(safeUrl(place.site))}" target="_blank" rel="noopener">сайт ↗</a>`].filter(Boolean).join(" · ");
     this.panel(`<div class="mw-card">
       <h3>${esc(place.name)}</h3>
       <p class="muted">${esc(place.address || coordsText(place.center))}${this.here ? ` · ${formatDistance(distance(this.here, place.center))} от вас` : ""}</p>

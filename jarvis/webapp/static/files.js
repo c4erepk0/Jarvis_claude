@@ -3,10 +3,11 @@
 // переименование и перемещение (и перетаскиванием) с правкой [[ссылок]], корзина Obsidian; страница проекта —
 // статус, прогресс, задачи, заметки проекта, журнал; синтез проектов — заметки проектов и «спрятанные» проекты
 // подсвечиваются в дереве, кандидата можно оформить проектом. Всё через те же /api/…, поэтому работает и на iPhone без сервера.
-import { esc } from "./markdown.js?v=34";
-import { NotePanel } from "./note-panel.js?v=34";
+import { esc } from "./markdown.js?v=36";
+import { safeUrl } from "./util.js?v=36";
+import { NotePanel } from "./note-panel.js?v=36";
 import { SORTS, buildTree, filterFiles, markSynthesis, moveTarget, nameOf, parentOf, pushRecent, renamePaths, renameTarget, sortFiles,
-  toggleFav, vaultStats } from "./file-tree.js?v=34";
+  toggleFav, vaultStats } from "./file-tree.js?v=36";
 
 const STATUS = { idea: "Идея", active: "В работе", paused: "На паузе", done: "Завершён" };
 const KIND = { note: "type: project", tag: "тег", folder: "папка", hub: "узел ссылок" };
@@ -385,7 +386,7 @@ export class FileManager {
         </div></div>
       ${p.description ? `<p class="fm-proj-desc">${esc(p.description)}</p>` : ""}
       <div class="fm-proj-links">${p.repo ? `<a href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener">⎇ ${esc(p.repo)}</a>` : `<button class="btn ghost" data-proj="repo">＋ Репозиторий</button>`}
-        ${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">↗ ${esc(p.url.replace(/^https?:\/\//, ""))}</a>` : ""}
+        ${safeUrl(p.url) ? `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">↗ ${esc(safeUrl(p.url).replace(/^https?:\/\//, ""))}</a>` : ""}
         <span class="tag">#${esc(p.tag)}</span></div>
       <div class="fm-progress" title="${p.progress.done} из ${p.progress.total}"><i style="width:${p.progress.percent}%"></i>
         <span>${p.progress.percent}% · выполнено ${p.progress.done} из ${p.progress.total}</span></div>

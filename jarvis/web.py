@@ -17,6 +17,7 @@ from .finance import guess_category
 from .fileshare import LEVELS as FILE_LEVELS, safe_for_download
 from .operators import APP_LEVELS, BUILTIN_APPS, BUILTIN_INFO, OWNER_KEY, PERMS
 from .core import Jarvis
+from .audit import kinds as audit_kinds
 from .gaze import save_record as save_gaze_record
 from .updater import UpdateError
 from .vault import VaultConflict, VaultError, content_version
@@ -31,6 +32,8 @@ PUBLIC = {"/api/login", "/api/session", "/healthz", "/api/setup", "/api/invite",
 OPERATOR_PATHS = {"/api/session", "/api/logout", "/ws", "/api/sessions"}
 MAX_IMAGE = 8 * 2**20
 MAX_UPLOAD = 32 * 2**20          # загрузка на Диск: фото, короткое видео, документы
+# что можно показать в браузере без риска исполнения кода (SVG и HTML — только скачать)
+INLINE_OK = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"}
 # карта (map.js): подложки OpenFreeMap / CARTO / Esri, поиск Photon и Nominatim, маршруты OSRM, «Рядом» — Overpass
 MAP_HOSTS = ("https://tiles.openfreemap.org https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com "
              "https://server.arcgisonline.com https://photon.komoot.io https://nominatim.openstreetmap.org "
@@ -181,7 +184,8 @@ def build_app(jarvis: Jarvis) -> web.Application:
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         return resp
 
-    app = web.Application(middlewares=[security], client_max_size=MAX_UPLOAD + 2**20)
+    upload_limit = max(MAX_UPLOAD, cfg.exchange_max_mb * 2**20)
+    app = web.Application(middlewares=[security], client_max_size=upload_limit + 2**20)
     app[JARVIS_KEY] = jarvis
     j = jarvis
 
@@ -409,20 +413,24 @@ def build_app(jarvis: Jarvis) -> web.Application:
         content = field.file.read()
         if not content:
             raise ValueError("файл пустой")
-        if len(content) > MAX_UPLOAD:
-            raise ValueError(f"файл больше {MAX_UPLOAD // 2**20} МБ")
+        if len(content) > upload_limit:
+            raise ValueError(f"файл больше {upload_limit // 2**20} МБ")
         name = unquote(str(getattr(field, "filename", "") or "файл"))[:200]   # aiohttp клиент шлёт name в %XX
         mime = str(getattr(field, "content_type", "") or "application/octet-stream").split(";")[0]
         return name, mime, str(form.get("folder") or ""), content
 
     def file_response(request, data: bytes, mime: str, name: str) -> web.Response:
-        """Файл наружу: картинку можно показать (?inline=1), остальное — только скачать."""
-        inline = request.query.get("inline") == "1" and mime.startswith("image/")
+        """Файл наружу: картинку можно показать (?inline=1), остальное — только скачать.
+        SVG/HTML не показываем никогда: скрипт в файле исполнился бы в origin Atom с сессией владельца."""
+        inline = request.query.get("inline") == "1" and mime in INLINE_OK
         disp = "inline" if inline else "attachment"
         disposition = "{}; filename=\"{}\"; filename*=UTF-8''{}".format(
             disp, safe_for_download(name), quote(name))
-        return web.Response(body=data, content_type=mime,
-                            headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store"})
+        return web.Response(body=data, content_type=mime, headers={
+            "Content-Disposition": disposition, "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            # даже если браузер откроет файл как страницу — без скриптов и без доступа к нашему origin
+            "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"})
 
     async def exchange_browse(request):
         owner_only(request)
@@ -629,7 +637,11 @@ def build_app(jarvis: Jarvis) -> web.Application:
                 return ok({"error": "заметку изменили на другом устройстве — обновите", "content": current,
                            "version": content_version(current)}, 409)
             content = str(d.get("content") or "")
+            before = current if jarvis.vault.exists(rel) else None
             jarvis.vault.write(rel, content if content.endswith("\n") else content + "\n")
+            j.audit.record(action="note.save", target=rel, actor=op["name"], risk=1, before=before,
+                           after=content, undo={"kind": "note", "path": rel},
+                           summary=f"{op['name']}: заметка «{jarvis.vault.title_of(rel)}» изменена")
             if not rel.startswith(jarvis.operators.folder(op) + "/"):
                 await j.log(f"{op['name']} изменил(а) заметку «{jarvis.vault.title_of(rel)}»")
                 await j.changed("notes")
@@ -761,6 +773,39 @@ def build_app(jarvis: Jarvis) -> web.Application:
         except VaultConflict as e:
             current = None if e.current is None else {"content": e.current, "version": content_version(e.current)}
             return ok({"error": str(e), "conflict": True, "current": current}, 409)
+
+    # ---------- журнал действий (только владелец) ----------
+    async def audit_get(request):
+        owner_only(request)
+        try:
+            limit = int(request.query.get("limit", "50"))
+        except ValueError:
+            limit = 50
+        kind = str(request.query.get("kind") or "")
+        return ok({"items": j.audit_view(max(1, min(200, limit)), kind),
+                   "kinds": [{"id": k, "title": t} for k, t in audit_kinds()]})
+
+    async def audit_verify(request):
+        owner_only(request)
+        good, message = j.audit.verify()
+        return ok({"ok": good, "message": message})
+
+    async def audit_undo(request):
+        owner_only(request)
+        return ok(await j.undo_action(request.match_info["id"]))
+
+    # ---------- календарь (.ics, только владелец) ----------
+    async def calendar_get(request):
+        owner_only(request)
+        try:
+            days = int(request.query.get("days", "14"))
+        except ValueError:
+            days = 14
+        return ok(j.act_calendar(max(1, min(90, days))))
+
+    async def calendar_refresh(request):
+        owner_only(request)
+        return ok(await j.act_calendar_refresh())
 
     async def gaze_save(request):
         """Запись калибровки взгляда или журнала нажатий — в хранилище (Jarvis/Gaze/…), для анализа."""
@@ -1051,12 +1096,17 @@ def build_app(jarvis: Jarvis) -> web.Application:
     r.add_post("/api/cancel/{id}", cancel)
     r.add_get("/api/memory", memory_get)
     r.add_post("/api/memory", memory_add)
+    r.add_get("/api/audit", audit_get)
+    r.add_get("/api/audit/verify", audit_verify)
+    r.add_post("/api/audit/{id}/undo", audit_undo)
     r.add_get("/api/note", note_get)
     r.add_put("/api/note", note_save)
     r.add_post("/api/note", note_save)
     r.add_get("/api/graph", graph)
     r.add_post("/api/gaze", gaze_save)
     r.add_get("/api/diagnostics", diag)
+    r.add_get("/api/calendar", calendar_get)
+    r.add_post("/api/calendar/refresh", calendar_refresh)
     r.add_get("/api/news", news_get)
     r.add_post("/api/news/refresh", news_refresh)
     r.add_post("/api/news/brief", news_brief)
@@ -1081,9 +1131,10 @@ def client_ip(request: web.Request) -> str:
     в X-Forwarded-For, иначе лимит попыток входа был бы общим для всех и чужой перебор блокировал бы владельца."""
     remote = request.remote or "?"
     if remote in ("127.0.0.1", "::1"):
-        forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        if forwarded:
-            return forwarded
+        # цепочку дополняет наш прокси: настоящий клиент — последний, первый подставляет сам посетитель
+        chain = [x.strip() for x in request.headers.get("X-Forwarded-For", "").split(",") if x.strip()]
+        if chain:
+            return chain[-1]
     return remote
 
 
