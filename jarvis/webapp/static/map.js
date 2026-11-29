@@ -6,10 +6,10 @@
 //  «Рядом» — кафе, аптеки, метро… (Overpass), сохранённые места (Jarvis/Places.md через /api/places),
 //  слои «Карта / Тёмная / Спутник», 3D-здания и наклон, линейка, «поделиться».
 // Логика без DOM — geo.js (тест — tests/js/geo.test.mjs).
-import { esc, safeUrl } from "./util.js?v=35";
+import { esc, safeUrl } from "./util.js?v=36";
 import { HERE_VIEW, NEARBY, PROFILES, WORLD, arrival, bearing, coordsText, distance, formatDistance, formatDuration,
   lineLength, overpassQuery, parseCoords, parseNominatim, parseOverpass, parsePhoton, parseRoute, progress,
-  routeUrl, shareLink, spoken } from "./geo.js?v=35";
+  routeUrl, shareLink, spoken } from "./geo.js?v=36";
 
 const ML_VER = "4.7.1";
 const ML_JS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.js`;

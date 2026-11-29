@@ -794,6 +794,19 @@ def build_app(jarvis: Jarvis) -> web.Application:
         owner_only(request)
         return ok(await j.undo_action(request.match_info["id"]))
 
+    # ---------- календарь (.ics, только владелец) ----------
+    async def calendar_get(request):
+        owner_only(request)
+        try:
+            days = int(request.query.get("days", "14"))
+        except ValueError:
+            days = 14
+        return ok(j.act_calendar(max(1, min(90, days))))
+
+    async def calendar_refresh(request):
+        owner_only(request)
+        return ok(await j.act_calendar_refresh())
+
     async def gaze_save(request):
         """Запись калибровки взгляда или журнала нажатий — в хранилище (Jarvis/Gaze/…), для анализа."""
         data = await body(request)
@@ -1092,6 +1105,8 @@ def build_app(jarvis: Jarvis) -> web.Application:
     r.add_get("/api/graph", graph)
     r.add_post("/api/gaze", gaze_save)
     r.add_get("/api/diagnostics", diag)
+    r.add_get("/api/calendar", calendar_get)
+    r.add_post("/api/calendar/refresh", calendar_refresh)
     r.add_get("/api/news", news_get)
     r.add_post("/api/news/refresh", news_refresh)
     r.add_post("/api/news/brief", news_brief)

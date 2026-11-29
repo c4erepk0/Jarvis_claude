@@ -1630,3 +1630,19 @@ body.operator-mode .layout, body.operator-mode .tabs, body.operator-mode header.
   .jw-row .btn { grid-column: 2; justify-self: start; }
   .jw-target { max-width: 60vw; }
 }
+
+/* ---------- календарь ---------- */
+.cal { display: grid; align-content: start; gap: 2px; }
+.cal-day { margin: 14px 0 4px; font: 600 11px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.cal-day:first-child { margin-top: 0; }
+.cal-item { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: start;
+  padding: 10px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: rgba(255,255,255,.015); }
+.cal-item.meeting { border-left: 2px solid var(--amber); }
+.cal-item.event { border-left: 2px solid var(--holo-dim); }
+.cal-time { font: 500 12px var(--mono); color: var(--holo-text); padding-top: 1px; }
+.cal-title { font-size: 14px; line-height: 1.35; word-break: break-word; }
+.cal-where { font-size: 11px; margin-top: 2px; }
+.cal-foot { margin-top: 16px; font-size: 11px; }
+.cal-hint { padding: 14px; border: 1px dashed var(--line-strong); border-radius: var(--r); }
+.cal-hint code { font: 12px var(--mono); color: var(--holo-text); word-break: break-all; }
+@media (max-width: 720px) { .cal-item { grid-template-columns: 64px 1fr; } }

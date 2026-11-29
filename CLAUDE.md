@@ -42,6 +42,10 @@ Python 3.11+ · aiohttp (веб + WebSocket) · anthropic SDK (Claude) · edge-t
   заметки оператором. API только владельцу — `GET /api/audit`, `GET /api/audit/verify`,
   `POST /api/audit/{id}/undo`; окно «Журнал» — `static/journal.js` (#jw, каталог, группа «Система»).
   Инструкция — [docs/audit.md](docs/audit.md), тест — `tests/test_audit.py`.
+- **Календарь** — `jarvis/calendar.py`: подписки `.ics` (`CALENDAR_ICS`), разбор VEVENT и RRULE-повторов,
+  часовые пояса и «весь день», кэш `data/calendar.json`; окно `static/calendar.js` (#calw, каталог, «Дела»,
+  `server: true`), API — `GET /api/calendar`, `POST /api/calendar/refresh` (только владелец).
+  Инструкция — [docs/calendar.md](docs/calendar.md), тест — `tests/test_calendar.py`.
 - `jarvis/tasks.py` (формат Obsidian Tasks; **повтор `🔁`**: `next_date`/`_repeat_line` создают следующую
   задачу при выполнении, конец месяца не съезжает; паритет — `core/tasks.js`, тест `tests/test_recurrence.py`) · `jarvis/finance.py` (таблицы по месяцам, копейки; `analytics()` —
   динамика, категории к среднему, регулярные платежи, частые операции, выводы) · `jarvis/memory.py`.

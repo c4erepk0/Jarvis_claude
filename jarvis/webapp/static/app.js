@@ -1,12 +1,12 @@
 // A.T.O.M. — дашборд. Без сборки и фреймворков: модули ES.
 // Два режима: с сервером (REST + WebSocket к Python) и «только iPhone» — ядро работает прямо в Safari
 // (core/*.js), память — GitHub-репозиторий с хранилищем Obsidian. Интерфейс один и тот же.
-import { Reactor } from "./reactor.js?v=35";
-import { Voice } from "./voice.js?v=35";
-import { stagger } from "./motion.js?v=35";
-import { BrainPicker } from "./brain-picker.js?v=35";
-import { WindowManager } from "./windows.js?v=35";
-import { esc, fmtDay, plural, todayISO } from "./util.js?v=35";
+import { Reactor } from "./reactor.js?v=36";
+import { Voice } from "./voice.js?v=36";
+import { stagger } from "./motion.js?v=36";
+import { BrainPicker } from "./brain-picker.js?v=36";
+import { WindowManager } from "./windows.js?v=36";
+import { esc, fmtDay, plural, todayISO } from "./util.js?v=36";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -67,7 +67,7 @@ async function boot() {
   const server = await fetch("api/session", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!server || server.standalone) {
     // сервера нет (GitHub Pages / с экрана «Домой») — Atom работает прямо на телефоне
-    SA = await import("./standalone.js?v=35");
+    SA = await import("./standalone.js?v=36");
     document.body.classList.add("standalone");
     if (!SA.hasSettings()) { hideBoot(); openSettings(true); return; }
     try {
@@ -102,13 +102,13 @@ async function boot() {
 // ---------- первый запуск, приглашение, кабинет оператора ----------
 async function startOperator() {
   document.querySelector("header.top")?.classList.add("hidden");
-  const { OperatorApp } = await import("./operator-app.js?v=35");
+  const { OperatorApp } = await import("./operator-app.js?v=36");
   try { await new OperatorApp($("#opapp"), { api, toast }).start(); }
   catch (e) { toast(`Кабинет оператора: ${e.message}`, "error"); }
 }
 
 async function acceptInvite(text, password = "", password2 = null) {
-  const { inviteToken } = await import("./team.js?v=35");
+  const { inviteToken } = await import("./team.js?v=36");
   const token = inviteToken(text);
   if (!token) throw new Error("Вставьте ссылку-приглашение целиком или код из неё");
   if (password2 !== null && password !== password2) throw new Error("Пароли не совпадают");
@@ -188,7 +188,7 @@ async function showGate(mode, token = "") {
   });
   $("#gate-op").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const { inviteToken } = await import("./team.js?v=35");
+    const { inviteToken } = await import("./team.js?v=36");
     const t = inviteToken(e.target.link.value);
     if (!t) { $("#gate-op-err").textContent = "Вставьте ссылку-приглашение целиком или код из неё"; return; }
     showGate("invite", t);                         // дальше — задать пароль
@@ -518,30 +518,32 @@ $("#facts").addEventListener("click", (e) => { const li = e.target.closest(".hit
 const wins = new WindowManager();
 const openWindow = (id, arg) => wins.open(id, arg).catch((err) => { toast(err.message, "error"); return null; });
 
-wins.register("finance", { load: async () => new (await import("./finance.js?v=35")).FinanceWindow($("#fw"),
+wins.register("finance", { load: async () => new (await import("./finance.js?v=36")).FinanceWindow($("#fw"),
   { api, toast, store, openNote, today: () => todayISO(S?.now) }) });
-wins.register("map", { load: async () => new (await import("./map.js?v=35")).MapWindow($("#mw"),
+wins.register("map", { load: async () => new (await import("./map.js?v=36")).MapWindow($("#mw"),
   { api, toast, store, speak: (t) => { if (!voice.muted) voice.say(t); } }) });
-wins.register("exchange", { load: async () => new (await import("./exchange.js?v=35")).ExchangeWindow($("#xw"),
+wins.register("exchange", { load: async () => new (await import("./exchange.js?v=36")).ExchangeWindow($("#xw"),
   { api, toast, mode: "owner" }) });
-wins.register("team", { load: async () => new (await import("./team-admin.js?v=35")).TeamWindow($("#ow"),
+wins.register("team", { load: async () => new (await import("./team-admin.js?v=36")).TeamWindow($("#ow"),
   { api, toast, store, today: () => todayISO(S?.now), standalone: Boolean(local) }) });
 wins.register("apps", { load: async () => {
-  const { AppsWindow } = await import("./apps-window.js?v=35");
+  const { AppsWindow } = await import("./apps-window.js?v=36");
   const w = new AppsWindow($("#aw"), { api, toast, standalone: Boolean(local), launch: launchApp,
     openApp: (app) => openWindow("viewer", app),
     openPage: (a) => (a.kind === "project" ? openFiles({ kind: "project", name: a.name }) : openNote(a.note)) });
   new MutationObserver(() => markTab()).observe($("#aw"), { attributes: true, attributeFilter: ["class"] });
   return w;
 } });
-wins.register("viewer", { load: async () => new (await import("./app-viewer.js?v=35")).AppViewer($("#av"),
+wins.register("viewer", { load: async () => new (await import("./app-viewer.js?v=36")).AppViewer($("#av"),
   { api, toast }) });
-wins.register("globe", { load: async () => new (await import("./globe.js?v=35")).GlobeWindow($("#gw"),
+wins.register("globe", { load: async () => new (await import("./globe.js?v=36")).GlobeWindow($("#gw"),
   { api, toast, store }) });
-wins.register("system", { load: async () => new (await import("./system.js?v=35")).SystemWindow($("#sysw"),
+wins.register("system", { load: async () => new (await import("./system.js?v=36")).SystemWindow($("#sysw"),
   { api, toast, store, standalone: Boolean(local), device: () => api("/api/diagnostics"),
     settings: () => openSettings(false) }) });
-wins.register("journal", { load: async () => new (await import("./journal.js?v=35")).JournalWindow($("#jw"),
+wins.register("journal", { load: async () => new (await import("./journal.js?v=36")).JournalWindow($("#jw"),
+  { api, toast }) });
+wins.register("calendar", { load: async () => new (await import("./calendar.js?v=36")).CalendarWindow($("#calw"),
   { api, toast }) });
 wins.register("files", { load: () => fileManager() });
 
@@ -966,7 +968,7 @@ tick(); setInterval(tick, 1000);
 let fm = null;
 async function fileManager() {
   if (fm) return fm;
-  const { FileManager } = await import("./files.js?v=35");
+  const { FileManager } = await import("./files.js?v=36");
   fm = new FileManager($("#fm"), {
     api, toast, store,
     projects: () => (S ? S.projects : []),
@@ -996,7 +998,7 @@ async function openHolo() {
   const wasHidden = el.classList.contains("hidden");
   el.classList.remove("hidden");
   if (!holo) {
-    const { Hologram } = await import("./hologram.js?v=35");
+    const { Hologram } = await import("./hologram.js?v=36");
     holo = new Hologram(el, {
       onOpen: openNote,
       onStatus: (s) => { $("#holo-stats").textContent = s; },
@@ -1019,7 +1021,7 @@ function panelInset() {
 
 async function notePanel() {
   if (notes) return notes;
-  const { NotePanel } = await import("./note-panel.js?v=35");
+  const { NotePanel } = await import("./note-panel.js?v=36");
   notes = new NotePanel($("#holo"), {
     api, toast,
     resolve: (name) => holoTitles.get(String(name).toLowerCase()) || holoTitles.get(String(name).split("/").pop().toLowerCase()) || null,
@@ -1060,7 +1062,7 @@ async function startCamera() {
 async function openTutorial({ from = null } = {}) {
   if (!holo) return;
   try {
-    const { GestureTutorial } = await import("./gesture-tutorial.js?v=35");
+    const { GestureTutorial } = await import("./gesture-tutorial.js?v=36");
     tutorial ??= new GestureTutorial({
       root: $("#holo"), holo, startCamera,
       say: (text) => { if (!voice.muted) voice.say(text); },
@@ -1111,7 +1113,7 @@ function flushGazeClicks() {
   if (!gazeClicks.length) return;
   const clicks = gazeClicks;
   gazeClicks = [];
-  import("./gaze.js?v=35").then(({ BLEND_KEYS, RAW_LANDMARKS }) => gazeRecord({
+  import("./gaze.js?v=36").then(({ BLEND_KEYS, RAW_LANDMARKS }) => gazeRecord({
     kind: "jarvis-gaze-usage", version: 1, created: new Date().toISOString(),
     screen: { w: innerWidth, h: innerHeight }, landmarks: RAW_LANDMARKS, blend: BLEND_KEYS, clicks,
   })).catch(() => { gazeClicks = clicks.concat(gazeClicks).slice(-200); });   // нет связи — попробуем позже
@@ -1132,7 +1134,7 @@ function eyesOff() {
   $("#holo").classList.remove("eyes");
 }
 async function calibrateEyes({ mode = null } = {}) {
-  const { GazeCalibration } = await import("./gaze-calibration.js?v=35");
+  const { GazeCalibration } = await import("./gaze-calibration.js?v=36");
   gazeCal ??= new GazeCalibration({
     root: $("#holo"), holo,
     say: (text) => { if (!voice.muted) voice.say(text); },
@@ -1145,7 +1147,7 @@ async function calibrateEyes({ mode = null } = {}) {
 }
 async function eyesOn() {
   const saved = savedGaze();
-  const { AdaptiveGaze, DEFAULT_MAGNET } = await import("./gaze.js?v=35");
+  const { AdaptiveGaze, DEFAULT_MAGNET } = await import("./gaze.js?v=36");
   await holo.startGaze($("#holo-video"), $("#holo-hands"), {
     ...(saved ? { model: AdaptiveGaze.fromJSON(saved.adaptive), errorPx: saved.errorPx } : {}),
     magnet: store.get("gaze_magnet", DEFAULT_MAGNET),

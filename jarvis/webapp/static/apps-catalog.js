@@ -14,6 +14,8 @@ export const GROUPS = [
 /** Встроенные приложения. server — только с сервером Atom (на iPhone без сервера их нет).
  *  description начинается с действия: что здесь делают, а не из чего сделано. */
 export const BUILTIN = [
+  { id: "calendar", name: "Календарь", icon: "📅", group: "deals", server: true,
+    description: "События из .ics и встречи из задач" },
   { id: "files", name: "Хранилище", icon: "▤", group: "deals",
     description: "Заметки и проекты: найти и поправить" },
   { id: "finance", name: "Финансы", icon: "₽", group: "deals",

@@ -1,12 +1,12 @@
 // Сервис-воркер: оболочка дашборда открывается даже без сети; данные всегда берутся с сервера.
 // версия одна для CACHE и для ?v= — тест tests/js/assets-version.test.mjs не даст им разойтись
-const V = "35";
+const V = "36";
 const CACHE = `atom-v${V}`;
 // Весь граф модулей, а не только вход: раньше в офлайне не хватало util/motion/windows, и дашборд не поднимался.
 // Список сверяет тест: каждый файл из static/ и static/core/ обязан быть здесь (и с тем же ?v=).
 const FILES = [
   "static/app-bridge.js", "static/app-viewer.js", "static/app.js", "static/apps-catalog.js", "static/apps-window.js",
-  "static/brain-picker.js", "static/exchange.js", "static/file-tree.js", "static/files.js", "static/fin-charts.js",
+  "static/brain-picker.js", "static/calendar.js", "static/exchange.js", "static/file-tree.js", "static/files.js", "static/fin-charts.js",
   "static/fin3d.js", "static/finance.js", "static/gaze-calibration.js", "static/gaze.js", "static/geo.js",
   "static/geom.js", "static/gesture-coach.js", "static/gesture-tutorial.js", "static/gestures.js",
   "static/globe-geo.js", "static/globe.js", "static/graph-pins.js", "static/hologram.js", "static/journal.js", "static/map.js",

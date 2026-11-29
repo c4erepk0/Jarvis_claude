@@ -19,6 +19,7 @@ from typing import Any, Awaitable, Callable
 
 from . import diagnostics, intents, ru
 from .briefing import Briefing
+from .calendar import Calendar, next_event
 from .config import Config
 from .apps import catalog, set_in_catalog
 from .appdata import AppData
@@ -122,6 +123,7 @@ class Jarvis:
         self.started = time.time()
         feeds = [u.strip() for u in cfg.news_feeds.split(",") if u.strip().startswith(("https://", "http://"))]
         self.news = NewsDesk(cfg.data_dir, feeds or list(DEFAULT_FEEDS))
+        self.calendar = Calendar(cfg.data_dir, cfg.calendar_ics, ru.now(cfg.timezone).tzinfo)
         self.news_alerted: set[str] = set()
         self.appdata = AppData(cfg.data_dir)
         from .brain import Brain
@@ -429,6 +431,26 @@ class Jarvis:
     # ---------- операторы, поручения, встречи ----------
     def act_meetings(self, op_slug: str | None = None) -> dict:
         return meetings(self.tasks.all(), self.today().isoformat(), op_slug=op_slug)
+
+    # ---------- календарь по подписке (.ics) ----------
+    def act_calendar(self, days: int = 14) -> dict:
+        data = self.calendar.load()
+        now = self.now()
+        return {"events": self.calendar.upcoming(now, days), "next": next_event(self.calendar.upcoming(now, days), now),
+                "updated": data.get("updated", ""), "errors": data.get("errors", []),
+                "configured": self.calendar.configured, "sources": len(self.calendar.urls)}
+
+    async def act_calendar_refresh(self) -> dict:
+        """Обновить подписки .ics (по кнопке или при старте, если настроено)."""
+        if not self.calendar.configured:
+            raise ValueError("календарь не настроен: добавьте CALENDAR_ICS в .env (ссылка на .ics)")
+        data = await self.calendar.refresh(self.now())
+        await self.changed("calendar")
+        if data.get("errors"):
+            await self.log(f"Календарь: не удалось обновить {len(data['errors'])} подписок", journal=False)
+        else:
+            await self.log(f"Календарь: событий — {len(data.get('events', []))}", journal=False)
+        return {**self.act_calendar(14), "updated": data.get("updated", ""), "errors": data.get("errors", [])}
 
     def operator_tag(self, op_id: str | None) -> str | None:
         if not op_id:
