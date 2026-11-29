@@ -15,7 +15,8 @@ from .conftest import make_jarvis
 def test_chain_redaction_and_tamper(tmp_path):
     log = ActionLog(tmp_path / "audit")
     first = log.record(action="note.save", target="Home.md", summary="Заметка изменена", actor="владелец",
-                       before="старое", after="новое", meta={"token": "секрет", "path": "Home.md"})
+                       before="старое", after="новое", undo={"kind": "note", "path": "Home.md"},
+                       meta={"token": "секрет", "path": "Home.md"})
     second = log.record(action="task.add", target="t1", summary="Задача: позвонить")
     assert first["prev"] == "" and second["prev"] == first["hash"]
     assert log.count() == 2
