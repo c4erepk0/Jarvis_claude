@@ -12,9 +12,9 @@
 // Управление взглядом (MediaPipe Face Landmarker, gaze.js): взгляд — курсор, примагниченный к ближайшей кнопке
 //   или узлу; короткий щипок — нажать то, на что смотрите; щипок и движение — вращать граф или листать заметку.
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-import { BONES, DRAG, GESTURE_ICON, GestureTracker, KIND_LABEL, classify } from "./gestures.js?v=34";
-import { degrees, follow, labelled, loadPins, nodeSize, pin, prune, savePins } from "./graph-pins.js?v=34";
-import { DEFAULT_MAGNET, GazeSync, OneEuro2D, gazeFeatures, headPose, packFrame, pickTarget, snapRadius } from "./gaze.js?v=34";
+import { BONES, DRAG, GESTURE_ICON, GestureTracker, KIND_LABEL, classify } from "./gestures.js?v=35";
+import { degrees, follow, labelled, loadPins, nodeSize, pin, prune, savePins } from "./graph-pins.js?v=35";
+import { DEFAULT_MAGNET, GazeSync, OneEuro2D, gazeFeatures, headPose, packFrame, pickTarget, snapRadius } from "./gaze.js?v=35";
 
 const VISION_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -160,7 +160,13 @@ export class Hologram {
   }
 
   setData({ nodes, links }) {
-    if (this.points) { this.world.remove(this.points); this.world.remove(this.lines); }
+    if (this.points) {
+      // старые буферы и материал иначе остаются в памяти GPU: граф перерисовывается при каждом открытии
+      this.world.remove(this.points); this.world.remove(this.lines);
+      this.points.geometry.dispose(); this.points.material.dispose();
+      this.lines.geometry.dispose(); this.lines.material.dispose();
+      this.points = null; this.lines = null;
+    }
     const prev = new Map((this.nodes || []).map((n, i) => [n.id, this.positions[i]]));
     this.pins = prune(loadPins(), nodes.map((n) => n.id));
     for (const [id, p] of Object.entries(this.pins)) if (!prev.has(id)) prev.set(id, new THREE.Vector3(...p));

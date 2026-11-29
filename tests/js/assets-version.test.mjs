@@ -38,3 +38,29 @@ test("во всех импортах и в CACHE — одна версия ас�
   assert.ok(cacheVersion, "в sw.js нет const V");
   assert.equal(cacheVersion, [...versions][0], "версия CACHE и ?v= разошлись");
 });
+
+test("офлайн-оболочка покрывает все модули и те же URL, что просит страница", () => {
+  const sw = readFileSync(join(ROOT, "sw.js"), "utf8");
+  const list = (name) => {
+    const m = sw.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
+    assert.ok(m, `в sw.js нет const ${name}`);
+    return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  };
+  const versioned = list("FILES");
+  const bare = list("CORE");
+
+  // каждый модуль дашборда — в кэше, и ровно с ?v= (иначе старый URL)
+  const statics = readdirSync(join(ROOT, "static"), { withFileTypes: true })
+    .filter((e) => e.isFile() && (e.name.endsWith(".js") || e.name === "app.css"))
+    .map((e) => `static/${e.name}`).sort();
+  assert.deepEqual([...versioned].sort(), statics, "SHELL: не совпадает список модулей static/");
+
+  const core = readdirSync(join(ROOT, "static/core"), { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(".js"))
+    .map((e) => `static/core/${e.name}`).sort();
+  assert.deepEqual([...bare].sort(), core, "SHELL: не совпадает список модулей static/core/");
+
+  const v = sw.match(/const V = "(\d+)"/)?.[1];
+  const href = readFileSync(join(ROOT, "index.html"), "utf8").match(/href="static\/app\.css\?v=(\d+)"/)?.[1];
+  assert.equal(href, v, "app.css на странице и в SHELL — разные версии");
+});

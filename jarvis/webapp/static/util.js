@@ -7,6 +7,17 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[c]));
 
+/** Ссылка из данных (RSS, frontmatter, OSM): только http(s), mailto, tel и свои пути.
+ *  `esc()` защищает кавычки, но не схему — `javascript:` в заметке иначе станет кодом по клику. */
+export function safeUrl(value, { allowRelative = true } = {}) {
+  const s = String(value ?? "").trim();
+  if (!s) return "";
+  if (/^(https?:|mailto:|tel:)/i.test(s)) return s;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return "";            // javascript:, data:, file: и прочее — мимо
+  if (allowRelative && (s.startsWith("/") || s.startsWith("./") || s.startsWith("#"))) return s;
+  return "";
+}
+
 /** Дата в хранилище — всегда ISO `ГГГГ-ММ-ДД` (правило проекта). Принимает Date, ISO-строку или пустое. */
 export function todayISO(value = new Date()) {
   if (typeof value === "string") {

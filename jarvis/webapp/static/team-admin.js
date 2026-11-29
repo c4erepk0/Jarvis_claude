@@ -1,10 +1,10 @@
 // Окно «Команда» — раздел владельца (корня): операторы (пригласить по ссылке, права, отключить, удалить),
 // чат с каждым, поручения (задачи и встречи с тегом #оператор/<имя>) и все встречи — отметить «выполнено/состоялась».
 // Данные — /api/admin/…, /api/meetings, /api/tasks (сервер; на iPhone без сервера операторов нет).
-import { esc } from "./markdown.js?v=34";
-import { fmtDay } from "./util.js?v=34";
-import { STATUS, chatDays, inviteLink, opsView, seen } from "./team.js?v=34";
-import { devicesList } from "./operator-app.js?v=34";
+import { esc } from "./markdown.js?v=35";
+import { fmtDay } from "./util.js?v=35";
+import { STATUS, chatDays, inviteLink, opsView, seen } from "./team.js?v=35";
+import { devicesList } from "./operator-app.js?v=35";
 
 
 export class TeamWindow {

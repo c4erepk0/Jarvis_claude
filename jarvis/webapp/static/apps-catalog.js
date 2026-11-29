@@ -28,6 +28,8 @@ export const BUILTIN = [
     description: "Новости мира и рынков, прогнозы" },
   { id: "graph", name: "Граф памяти", icon: "◈", group: "analysis",
     description: "Связи заметок в 3D" },
+  { id: "journal", name: "Журнал", icon: "☰", group: "system", server: true,
+    description: "Что сделал Atom и что можно отменить" },
   { id: "system", name: "Настройки и диагностика", icon: "⚙", group: "system",
     description: "Сервер, ключи и обновления" },
 ];

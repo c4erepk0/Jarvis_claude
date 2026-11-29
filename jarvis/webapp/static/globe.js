@@ -4,10 +4,11 @@
 // новости с явным прогнозом, который влияет на рынок; от них дуги тянутся к рынкам (нефть — Лондон, ставки —
 // Вашингтон…). Справа — лента, тактика (давление на рынки, ваши позиции, идеи) и котировки-ориентиры.
 // Данные — /api/news (jarvis/news.py), разбор — /api/news/brief (мозг Atom). Геометрия без DOM — globe-geo.js.
-import { esc, renderMarkdown } from "./markdown.js?v=34";
-import { reduced } from "./motion.js?v=34";
+import { esc, renderMarkdown } from "./markdown.js?v=35";
+import { safeUrl } from "./util.js?v=35";
+import { reduced } from "./motion.js?v=35";
 import { FILTERS, MARKER_COLORS, ago, arc, arrow, centerOn, matches, mergeItems, pick, pressureClass, project,
-  shortestTurn, spherePoints, toVec, rotate } from "./globe-geo.js?v=34";
+  shortestTurn, spherePoints, toVec, rotate } from "./globe-geo.js?v=35";
 
 const POINTS = 16000;
 const TABS = [["feed", "Лента"], ["tactics", "Тактика"], ["markets", "Рынки"]];
@@ -345,7 +346,7 @@ export class GlobeWindow {
           <span class="gw-conf"><i style="width:${Math.round(m.conf * 100)}%"></i></span><small>${Math.round(m.conf * 100)}%</small>
           <p class="muted">${esc(m.reason)}</p></div>`).join("")}</div>` : `<p class="muted small">Прямого влияния на рынки правила не нашли.</p>`}
       <div class="gw-acts">${this.data?.brain ? `<button class="btn primary" data-brief="${esc(it.id)}">🧠 Разбор</button>` : ""}
-        ${it.link ? `<a class="btn ghost" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">Источник · ${esc(it.source)} ↗</a>` : `<span class="muted small">${esc(it.source || "")}</span>`}</div>
+        ${safeUrl(it.link) ? `<a class="btn ghost" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener noreferrer">Источник · ${esc(it.source)} ↗</a>` : `<span class="muted small">${esc(it.source || "")}</span>`}</div>
       ${this.brief ? `<div class="gw-brief md">${this.brief === "…" ? `<p class="muted">Думаю — смотрю подробности…</p>` : renderMarkdown(this.brief).html}</div>` : ""}
     </article>`;
   }
