@@ -72,7 +72,7 @@ def test_calendar_refresh_cache_and_window(tmp_path):
         titles = {e["title"] for e in up}
         assert "Созвон с Анной" in titles and "Планёрка" in titles      # повтор 1 и 8 декабря
         assert all(e["start"][:10] <= "2026-12-13" for e in up)
-        assert "Планёрка" not in {e["title"] for e in cal.upcoming(NOW, 7)}  # в неделю 8 декабря не попадает
+        assert {e["start"] for e in up if e["title"] == "Планёрка"} == {"2026-12-01T09:00", "2026-12-08T09:00"}
         empty = Calendar(tmp_path, "", LOCAL)
         assert not empty.configured and empty.upcoming(NOW, 7) == []
         await empty.refresh(NOW)                       # без подписок — пустой кэш, без сети
