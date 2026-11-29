@@ -68,10 +68,11 @@ def test_calendar_refresh_cache_and_window(tmp_path):
         data = await cal.refresh(NOW)
         assert data["updated"] == "2026-11-29T12:00" and not data["errors"]
         assert (tmp_path / "calendar.json").is_file()
-        up = cal.upcoming(NOW, 7)
+        up = cal.upcoming(NOW, 14)
         titles = {e["title"] for e in up}
-        assert "Созвон с Анной" in titles and "Планёрка" in titles
-        assert all(e["start"][:10] <= "2026-12-06" for e in up)
+        assert "Созвон с Анной" in titles and "Планёрка" in titles      # повтор 1 и 8 декабря
+        assert all(e["start"][:10] <= "2026-12-13" for e in up)
+        assert "Планёрка" not in {e["title"] for e in cal.upcoming(NOW, 7)}  # в неделю 8 декабря не попадает
         empty = Calendar(tmp_path, "", LOCAL)
         assert not empty.configured and empty.upcoming(NOW, 7) == []
         await empty.refresh(NOW)                       # без подписок — пустой кэш, без сети
