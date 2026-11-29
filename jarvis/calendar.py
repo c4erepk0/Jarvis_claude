@@ -268,7 +268,8 @@ class Calendar:
                     errors.append({"url": url, "error": type(res).__name__})
                     continue
                 for e in res:
-                    events[e.uid] = e
+                    # у повторов один UID на все даты: ключ — UID+начало, иначе останется только последняя
+                    events[f"{e.uid}@{e.start}"] = e
         data = {"updated": now.strftime("%Y-%m-%dT%H:%M"), "events": [e.as_dict() for e in events.values()],
                 "errors": errors}
         data["events"].sort(key=lambda e: (e["start"], e["title"]))
